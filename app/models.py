@@ -42,6 +42,23 @@ class DeviceResponse(BaseModel):
     status: DeviceStatus
 
 
+class DeviceSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    total_devices: int
+    online_count: int
+    offline_count: int
+    device_types: list[DeviceType]
+
+
+class DeviceProbeResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    device_id: str
+    reachable: bool
+    simulated: bool
+
+
 class StatusUpdate(BaseModel):
     model_config = ConfigDict(
         extra="forbid",

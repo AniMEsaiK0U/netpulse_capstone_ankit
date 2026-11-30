@@ -21,7 +21,9 @@ The API documentation is available at [http://127.0.0.1:8000/docs](http://127.0.
 | --- | --- | --- |
 | POST | `/devices` | Register a device (201; duplicate IDs return 409) |
 | GET | `/devices` | List registered devices |
+| GET | `/devices/summary` | Count devices by status and list device types |
 | GET | `/devices/{device_id}` | Get one device (404 if missing) |
+| GET | `/devices/{device_id}/probe` | Simulate reachability for an existing device |
 | PATCH | `/devices/{device_id}/status` | Update status (404 if missing) |
 | GET | `/alerts` | List offline-transition alerts |
 | GET | `/health` | Return `{"status":"ok"}` |
