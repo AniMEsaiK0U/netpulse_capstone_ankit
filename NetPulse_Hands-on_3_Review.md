@@ -220,7 +220,7 @@ Capture:
 3. One offline alert after a status update.
 4. Data still present after a Uvicorn restart.
 5. Passing `python -m pytest -q` output.
-6. The Git commit ID.
+6. The Git commit ID (`4d7e24c`).
 
 Include the README ASGI note. Do not submit `netpulse.db`.
 

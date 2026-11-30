@@ -14,4 +14,4 @@ DELETE: removed DEMO-101 from the temporary database
 NetPulse database after tests/demo: 2 devices, 1 alerts
 Git ignore check: netpulse.db is ignored
 
-Hands-on 3 commit: pending
+Hands-on 3 commit: 4d7e24c Capstone Hands-on 3: SQLite persistence and runtime

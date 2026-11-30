@@ -22,4 +22,4 @@ Captured from the SQLAlchemy-backed NetPulse app on 2026-11-30. Swagger screensh
 - `15-crud-demo-terminal.png`: Temporary-database Create, Read, Update, and Delete demonstration.
 - `16-hands-on-3-commit.png`: Hands-on 3 commit ID.
 
-`terminal-output.txt` records the pytest result, CRUD demo output, normal database row counts, ignored database confirmation, and commit ID. `netpulse.db` is intentionally excluded from submission and Git.
+`terminal-output.txt` records the pytest result, CRUD demo output, normal database row counts, ignored database confirmation, and commit ID `4d7e24c`. `netpulse.db` is intentionally excluded from submission and Git.
