@@ -1,7 +1,8 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, status
+from fastapi import APIRouter, Depends, status
 
+from app.dependencies import get_device_service
 from app.models import (
     AlertResponse,
     DeviceCreate,
@@ -15,10 +16,6 @@ from app.services.probe import simulate_device_probe
 
 
 router = APIRouter()
-
-
-def get_device_service(request: Request) -> DeviceService:
-    return request.app.state.device_service
 
 
 @router.post(
@@ -60,13 +57,18 @@ def get_device(
     return service.get_device(device_id)
 
 
-@router.get("/devices/{device_id}/probe", response_model=DeviceProbeResponse)
-async def probe_device(
+def get_existing_device(
     device_id: str,
     service: Annotated[DeviceService, Depends(get_device_service)],
+) -> DeviceResponse:
+    return service.get_device(device_id)
+
+
+@router.get("/devices/{device_id}/probe", response_model=DeviceProbeResponse)
+async def probe_device(
+    device: Annotated[DeviceResponse, Depends(get_existing_device)],
 ) -> DeviceProbeResponse:
-    service.get_device(device_id)
-    return await simulate_device_probe(device_id)
+    return await simulate_device_probe(device.device_id)
 
 
 @router.patch(

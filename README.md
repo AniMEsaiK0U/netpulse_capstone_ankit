@@ -1,6 +1,6 @@
 # NetPulse
 
-NetPulse is a small, layered FastAPI device-monitoring API. It stores devices and alerts in memory; all data is reset when the application restarts. It does not contact or monitor real network devices.
+NetPulse is a small, layered FastAPI device-monitoring API. It stores devices and alerts in a local SQLite database using SQLAlchemy, so records persist when the application restarts. The database file is `netpulse.db` and is ignored by Git. The app does not contact or monitor real network devices.
 
 ## Setup
 
@@ -8,7 +8,7 @@ NetPulse is a small, layered FastAPI device-monitoring API. It stores devices an
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-uvicorn app.main:app --reload
+python -m uvicorn app.main:app --reload
 ```
 
 On Windows PowerShell, activate the environment with `.venv\Scripts\Activate.ps1`.
@@ -41,12 +41,24 @@ An alert is recorded only when an existing device changes from online to offline
 - `app/models.py` defines validated request and response models.
 - `app/main.py` wires one shared repository into the application.
 
-The repository interface keeps storage replaceable without moving persistence concerns into the service. This exercise intentionally has no database or persistence layer.
+The repository interface keeps storage replaceable without moving persistence concerns into the service. The SQLAlchemy repository stages changes in the request-scoped session; the session dependency commits successful requests and rolls back failed ones.
+
+## Runtime Model
+
+FastAPI is the ASGI application, and Uvicorn is the ASGI server that runs it. ASGI supports async request handlers, including the simulated probe. The probe checks device existence in a synchronous FastAPI dependency, then awaits its simulated I/O without performing a synchronous database lookup on the event loop.
+
+This app uses synchronous SQLAlchemy sessions with SQLite. FastAPI runs the synchronous database dependency in its worker threadpool; the dependency scope ends before the response is sent so the transaction commits or rolls back first. WSGI is the older synchronous Python web-server interface and does not provide ASGI's async request model.
 
 ## Tests
 
-Run the service and API tests from the project root:
+Run the isolated unit and SQLite repository tests from the project root:
 
 ```bash
 python -m pytest -q
+```
+
+The CRUD demonstration uses a temporary database and does not touch `netpulse.db`:
+
+```bash
+python -m examples.sqlite_crud_demo
 ```
