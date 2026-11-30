@@ -23,21 +23,17 @@ class SQLAlchemyDeviceRepository:
         return self._to_device_response(row)
 
     def list_devices(self) -> list[DeviceResponse]:
-        rows = self._session.scalars(select(DeviceRow)).all()
-        return [self._to_device_response(row) for row in rows]
+        rows = self._session.execute(select(DeviceRow)).all()
+        return [self._to_device_response(row[0]) for row in rows]
 
     def get_device(self, device_id: str) -> DeviceResponse | None:
-        row = self._session.scalar(
-            select(DeviceRow).where(DeviceRow.device_id == device_id)
-        )
+        row = self._session.get(DeviceRow, device_id)
         return self._to_device_response(row) if row is not None else None
 
     def update_status(
         self, device_id: str, status: DeviceStatus
     ) -> DeviceResponse | None:
-        row = self._session.scalar(
-            select(DeviceRow).where(DeviceRow.device_id == device_id)
-        )
+        row = self._session.get(DeviceRow, device_id)
         if row is None:
             return None
 
@@ -54,10 +50,10 @@ class SQLAlchemyDeviceRepository:
         return alert.model_copy(deep=True)
 
     def list_alerts(self) -> list[AlertResponse]:
-        rows = self._session.scalars(
+        rows = self._session.execute(
             select(AlertRow).order_by(AlertRow.alert_id)
         ).all()
-        return [self._to_alert_response(row) for row in rows]
+        return [self._to_alert_response(row[0]) for row in rows]
 
     @staticmethod
     def _to_device_response(row: DeviceRow) -> DeviceResponse:
