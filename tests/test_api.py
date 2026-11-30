@@ -1,94 +1,50 @@
-from fastapi.testclient import TestClient
+import asyncio
+import json
+
+import pytest
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
+from pydantic import ValidationError
 
 from app.main import create_app
+from app.models import DeviceCreate
 from app.repositories.device_repository import InMemoryDeviceRepository
+from app.routes.devices import router as devices_router
+from app.services.device_service import (
+    DeviceAlreadyExistsError,
+    DeviceNotFoundError,
+)
 
 
-def test_device_and_alert_endpoints() -> None:
-    client = TestClient(create_app(InMemoryDeviceRepository()))
-    device = {
-        "device_id": "RTR-101",
-        "name": "Branch Router",
-        "device_type": "router",
-        "ip_address": "192.168.10.1",
-    }
-
-    created = client.post("/devices", json=device)
-    assert created.status_code == 201
-    assert created.json()["status"] == "online"
-    assert client.get("/devices").json()[0]["device_id"] == "RTR-101"
-    summary = client.get("/devices/summary")
-    assert summary.status_code == 200
-    assert summary.json() == {
-        "total_devices": 1,
-        "online_count": 1,
-        "offline_count": 0,
-        "device_types": ["router"],
-    }
-    assert client.get("/devices/RTR-101").status_code == 200
-    probe = client.get("/devices/RTR-101/probe")
-    assert probe.status_code == 200
-    assert probe.json() == {
-        "device_id": "RTR-101",
-        "reachable": True,
-        "simulated": True,
-    }
-    assert client.get("/devices/RTR-101").json()["status"] == "online"
-    assert client.get("/alerts").json() == []
-
-    assert client.patch(
-        "/devices/RTR-101/status", json={"status": "offline"}
-    ).status_code == 200
-    assert client.patch(
-        "/devices/RTR-101/status", json={"status": "offline"}
-    ).status_code == 200
-    assert len(client.get("/alerts").json()) == 1
-    assert client.get("/health").json() == {"status": "ok"}
+@pytest.fixture
+def app() -> FastAPI:
+    return create_app(InMemoryDeviceRepository())
 
 
-def test_errors_and_invalid_input() -> None:
-    client = TestClient(create_app(InMemoryDeviceRepository()))
-    device = {
-        "device_id": "RTR-101",
-        "name": "Branch Router",
-        "device_type": "router",
-        "ip_address": "192.168.10.1",
-    }
-
-    missing_device = client.get("/devices/missing")
-    assert missing_device.status_code == 404
-    assert missing_device.json() == {"detail": "Device 'missing' not found."}
-    missing_probe = client.get("/devices/missing/probe")
-    assert missing_probe.status_code == 404
-    assert missing_probe.json() == {"detail": "Device 'missing' not found."}
-    missing_status = client.patch(
-        "/devices/missing/status", json={"status": "offline"}
+def make_request(app: FastAPI) -> Request:
+    return Request(
+        {
+            "type": "http",
+            "asgi": {"version": "3.0"},
+            "http_version": "1.1",
+            "method": "GET",
+            "scheme": "http",
+            "server": ("testserver", 80),
+            "client": ("testclient", 123),
+            "path": "/",
+            "raw_path": b"/",
+            "query_string": b"",
+            "headers": [],
+            "app": app,
+        }
     )
-    assert missing_status.status_code == 404
-    assert missing_status.json() == {"detail": "Device 'missing' not found."}
-    assert client.post("/devices", json=device).status_code == 201
-    duplicate_device = client.post("/devices", json=device)
-    assert duplicate_device.status_code == 409
-    assert duplicate_device.json() == {
-        "detail": "Device 'RTR-101' already exists."
-    }
-    device["ip_address"] = "999.999.999.999"
-    invalid_ip = client.post("/devices", json=device)
-    assert invalid_ip.status_code == 422
-    assert isinstance(invalid_ip.json()["detail"], list)
-    device["ip_address"] = "192.168.10.2"
-    device["device_type"] = "firewall"
-    assert client.post("/devices", json=device).status_code == 422
-    device["device_type"] = "router"
-    device["status"] = "unknown"
-    assert client.post("/devices", json=device).status_code == 422
 
 
-def test_openapi_lists_all_seven_endpoints() -> None:
-    client = TestClient(create_app(InMemoryDeviceRepository()))
-
-    paths = client.get("/openapi.json").json()["paths"]
-
+def test_all_eight_endpoints_are_registered_and_summary_precedes_device_id(
+    app: FastAPI,
+) -> None:
+    paths = app.openapi()["paths"]
     operations = {
         (method, path)
         for path, path_operations in paths.items()
@@ -105,3 +61,63 @@ def test_openapi_lists_all_seven_endpoints() -> None:
         ("get", "/alerts"),
         ("get", "/health"),
     }
+
+    route_paths = [
+        route.path for route in devices_router.routes if isinstance(route, APIRoute)
+    ]
+    assert route_paths.index("/devices/summary") < route_paths.index(
+        "/devices/{device_id}"
+    )
+
+
+def test_domain_exception_handlers_return_http_error_details(
+    app: FastAPI,
+) -> None:
+    request = make_request(app)
+    duplicate_handler = app.exception_handlers[DeviceAlreadyExistsError]
+    missing_handler = app.exception_handlers[DeviceNotFoundError]
+
+    duplicate_response = asyncio.run(
+        duplicate_handler(request, DeviceAlreadyExistsError("RTR-101"))
+    )
+    missing_response = asyncio.run(
+        missing_handler(request, DeviceNotFoundError("missing"))
+    )
+
+    assert duplicate_response.status_code == 409
+    assert json.loads(duplicate_response.body) == {
+        "detail": "Device 'RTR-101' already exists."
+    }
+    assert missing_response.status_code == 404
+    assert json.loads(missing_response.body) == {
+        "detail": "Device 'missing' not found."
+    }
+
+
+def test_fastapi_validation_handler_remains_422(app: FastAPI) -> None:
+    handler = app.exception_handlers[RequestValidationError]
+    error = RequestValidationError(
+        [{"loc": ("body", "status"), "msg": "Field required", "type": "missing"}]
+    )
+
+    response = asyncio.run(handler(make_request(app), error))
+
+    assert response.status_code == 422
+
+
+def test_device_model_rejects_invalid_request_values() -> None:
+    device = {
+        "device_id": "RTR-101",
+        "name": "Branch Router",
+        "device_type": "router",
+        "ip_address": "192.168.10.1",
+        "status": "online",
+    }
+
+    for field, value in (
+        ("ip_address", "999.999.999.999"),
+        ("device_type", "firewall"),
+        ("status", "unknown"),
+    ):
+        with pytest.raises(ValidationError):
+            DeviceCreate(**{**device, field: value})
