@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import structlog
+
 from app.events import create_offline_alert
 from app.models import (
     AlertResponse,
@@ -26,7 +28,11 @@ class DeviceService:
     def register(self, device: DeviceCreate) -> DeviceResponse:
         if self._repository.get_device(device.device_id) is not None:
             raise DeviceAlreadyExistsError(device.device_id)
-        return self._repository.add_device(device)
+        registered = self._repository.add_device(device)
+        structlog.get_logger(__name__).info(
+            "device_registered", device_id=device.device_id
+        )
+        return registered
 
     def list(self) -> list[DeviceResponse]:
         return self._repository.list_devices()
@@ -60,8 +66,19 @@ class DeviceService:
         if updated is None:
             raise DeviceNotFoundError(device_id)
 
+        if current.status != status:
+            structlog.get_logger(__name__).info(
+                "device_status_changed",
+                device_id=device_id,
+                old_status=current.status,
+                new_status=status,
+            )
+
         if current.status == "online" and status == "offline":
             create_offline_alert(self._repository, device_id)
+            structlog.get_logger(__name__).info(
+                "offline_alert_created", device_id=device_id
+            )
         return updated
 
     def list_alerts(self) -> list[AlertResponse]:

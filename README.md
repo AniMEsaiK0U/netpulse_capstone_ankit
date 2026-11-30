@@ -49,6 +49,21 @@ FastAPI is the ASGI application, and Uvicorn is the ASGI server that runs it. AS
 
 This app uses synchronous SQLAlchemy sessions with SQLite. FastAPI runs the synchronous database dependency in its worker threadpool; the dependency scope ends before the response is sent so the transaction commits or rolls back first. WSGI is the older synchronous Python web-server interface and does not provide ASGI's async request model.
 
+## Structured Logging and Request IDs
+
+Application events are emitted as one JSON object per line with an event name, level, and ISO timestamp. Each request gets a validated `X-Request-ID` from the client or a generated ID; the same ID is returned in the response header and included in application events. Request completion events include the method, route path, status, and duration.
+
+Logs do not include request bodies or query strings. The redaction processor masks exact top-level fields named `password`, `token`, `api_key`, `authorization`, or `secret`; this is only a last-resort safeguard, not permission to log secrets, personal data, or nested request data.
+
+For example, send a request with an ID from Bash:
+
+```bash
+curl -i "http://127.0.0.1:8000/devices/RTR-101" \
+	-H "X-Request-ID: lab-trace-101"
+```
+
+Uvicorn startup and access messages remain in their normal text format; application events are JSON.
+
 ## Tests
 
 Run the isolated unit and SQLite repository tests from the project root:

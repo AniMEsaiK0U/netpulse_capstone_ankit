@@ -1,5 +1,6 @@
 from typing import Annotated
 
+import structlog
 from fastapi import APIRouter, Depends, status
 
 from app.dependencies import get_device_service
@@ -28,6 +29,9 @@ def register_device(
     device: DeviceCreate,
     service: Annotated[DeviceService, Depends(get_device_service)],
 ) -> DeviceResponse:
+    structlog.get_logger(__name__).info(
+        "device_registration_requested", device_id=device.device_id
+    )
     return service.register(device)
 
 
