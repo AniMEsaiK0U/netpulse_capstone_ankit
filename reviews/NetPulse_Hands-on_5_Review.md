@@ -209,7 +209,7 @@ Do not include real credentials, personal data, or the SQLite database as eviden
 - The exact 15-row idempotent seed is implemented in [scripts/seed_devices.py](scripts/seed_devices.py). It identifies rows by name or IP and does not delete or overwrite unrelated devices.
 - The React dashboard is implemented in [frontend/src/App.tsx](frontend/src/App.tsx) with styling in [frontend/src/App.css](frontend/src/App.css).
 - Vite proxies `/devices` to `http://127.0.0.1:8000` through [frontend/vite.config.ts](frontend/vite.config.ts).
-- Proof screenshots and terminal output are stored in [capstone 5 ss proof](capstone%205%20ss%20proof).
+- Proof screenshots and terminal output are stored in [screenshots/hands-on-5](../screenshots/hands-on-5).
 
 ## Verified Results
 

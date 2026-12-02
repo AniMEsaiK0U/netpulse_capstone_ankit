@@ -225,7 +225,7 @@ Capture only new Hands-on 6 results:
 - [x] Summary cards use full inventory.
 - [x] Clear Filters restores full inventory.
 - [x] No pagination UI or status-editing controls were added.
-- [x] Swagger and final dashboard proof are recorded in [capstone 6 ss proof](capstone%206%20ss%20proof).
+- [x] Swagger and final dashboard proof are recorded in [screenshots/hands-on-6](../screenshots/hands-on-6).
 - [x] Backend suite passed 31 tests with one non-blocking HTTPX/TestClient warning.
 - [x] React production build and ESLint passed.
 - [x] Live registration verified: `RTR-106 / Chennai-Edge-Router` increased the dashboard from 17 to 18 total, 12 to 13 online, with 5 offline unchanged.

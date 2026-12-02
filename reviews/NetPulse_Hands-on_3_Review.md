@@ -196,7 +196,7 @@ python -m examples.sqlite_crud_demo
 Commit the completed work with:
 
 ```bash
-git add .gitignore README.md requirements.txt app tests examples NetPulse_Hands-on_3_Review.md "capstone 3 ss proof"
+git add .gitignore README.md requirements.txt app tests examples reviews/NetPulse_Hands-on_3_Review.md screenshots/hands-on-3
 git commit -m "Capstone Hands-on 3: SQLite persistence and runtime"
 ```
 

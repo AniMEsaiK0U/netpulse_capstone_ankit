@@ -77,3 +77,9 @@ The CRUD demonstration uses a temporary database and does not touch `netpulse.db
 ```bash
 python -m examples.sqlite_crud_demo
 ```
+
+## Hands-on Documentation
+
+- Review guides: [reviews/](reviews)
+- Submission screenshots: [screenshots/](screenshots)
+- React dashboard: [frontend/](frontend)
