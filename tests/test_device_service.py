@@ -84,6 +84,18 @@ def test_repeated_offline_updates_do_not_create_more_alerts(
     assert len(service.list_alerts()) == 1
 
 
+def test_list_searches_names_and_ip_addresses(service: DeviceService) -> None:
+    service.register(make_device("RTR-101"))
+
+    assert [device.device_id for device in service.list(search="Branch")] == [
+        "RTR-101"
+    ]
+    assert [device.device_id for device in service.list(search="192.168.10")] == [
+        "RTR-101"
+    ]
+    assert service.list(search="NoSuchDevice") == []
+
+
 def test_empty_device_summary(service: DeviceService) -> None:
     summary = service.get_device_summary()
 
