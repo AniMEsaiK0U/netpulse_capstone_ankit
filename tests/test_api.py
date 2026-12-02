@@ -3,6 +3,7 @@ import json
 
 import pytest
 from fastapi import FastAPI, Request
+from fastapi.testclient import TestClient
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import ValidationError
@@ -121,3 +122,40 @@ def test_device_model_rejects_invalid_request_values() -> None:
     ):
         with pytest.raises(ValidationError):
             DeviceCreate(**{**device, field: value})
+
+
+def test_list_devices_filters_searches_sorts_and_paginates(app: FastAPI) -> None:
+    with TestClient(app) as client:
+        rows = [
+            ("RTR-Z", "Cisco Branch", "router", "192.168.1.2", "online"),
+            ("RTR-A", "Office Router", "router", "192.168.1.1", "offline"),
+            ("SW-1", "Cisco Access", "switch", "10.0.0.1", "online"),
+        ]
+        for device_id, name, device_type, ip_address, status in rows:
+            response = client.post(
+                "/devices",
+                json={
+                    "device_id": device_id,
+                    "name": name,
+                    "device_type": device_type,
+                    "ip_address": ip_address,
+                    "status": status,
+                },
+            )
+            assert response.status_code == 201
+
+        filtered = client.get("/devices?status=online&device_type=router")
+        assert [row["device_id"] for row in filtered.json()] == ["RTR-Z"]
+
+        searched = client.get("/devices?search=Cisco")
+        assert [row["device_id"] for row in searched.json()] == ["RTR-Z", "SW-1"]
+
+        paged = client.get("/devices?limit=1&offset=1")
+        assert [row["device_id"] for row in paged.json()] == ["RTR-Z"]
+
+
+def test_list_devices_rejects_invalid_pagination(app: FastAPI) -> None:
+    with TestClient(app) as client:
+        assert client.get("/devices?limit=0").status_code == 422
+        assert client.get("/devices?limit=101").status_code == 422
+        assert client.get("/devices?offset=-1").status_code == 422

@@ -1,7 +1,7 @@
 from typing import Annotated
 
 import structlog
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.dependencies import get_device_service
 from app.models import (
@@ -9,7 +9,9 @@ from app.models import (
     DeviceCreate,
     DeviceProbeResponse,
     DeviceResponse,
+    DeviceStatus,
     DeviceSummary,
+    DeviceType,
     StatusUpdate,
 )
 from app.services.device_service import DeviceService
@@ -38,8 +40,19 @@ def register_device(
 @router.get("/devices", response_model=list[DeviceResponse])
 def list_devices(
     service: Annotated[DeviceService, Depends(get_device_service)],
+    status: Annotated[DeviceStatus | None, Query()] = None,
+    device_type: Annotated[DeviceType | None, Query()] = None,
+    search: Annotated[str | None, Query()] = None,
+    limit: Annotated[int | None, Query(ge=1, le=100)] = None,
+    offset: Annotated[int | None, Query(ge=0)] = None,
 ) -> list[DeviceResponse]:
-    return service.list()
+    return service.list(
+        status=status,
+        device_type=device_type,
+        search=search,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/devices/summary", response_model=DeviceSummary)
