@@ -59,6 +59,7 @@ class DeviceService:
                 device
                 for device in devices
                 if needle in device.name.casefold()
+                or needle in str(device.ip_address).casefold()
             ]
 
         devices.sort(key=lambda device: device.device_id)
