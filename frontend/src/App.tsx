@@ -13,6 +13,29 @@ interface Device {
   status: DeviceStatus
 }
 
+interface DeviceAlertCount {
+  device_id: string
+  name: string
+  alert_count: number
+}
+
+interface Analytics {
+  total_devices: number
+  online_count: number
+  offline_count: number
+  by_type: { device_type: string; online: number; offline: number }[]
+  total_alerts: number
+  alert_counts: DeviceAlertCount[]
+  repeated_alert_devices: DeviceAlertCount[]
+  latest_alerts: { alert_id: number; device_id: string; name: string; message: string; timestamp: string }[]
+}
+
+async function fetchAnalytics(): Promise<Analytics> {
+  const response = await fetch('/analytics/devices')
+  if (!response.ok) throw new Error(`Analytics API returned ${response.status}`)
+  return await response.json() as Analytics
+}
+
 const emptyForm = {
   device_id: '',
   name: '',
@@ -22,7 +45,6 @@ const emptyForm = {
 }
 
 function App() {
-  const [fullInventory, setFullInventory] = useState<Device[]>([])
   const [devices, setDevices] = useState<Device[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -34,25 +56,22 @@ function App() {
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [successMessage, setSuccessMessage] = useState<string | null>(null)
+  const [analytics, setAnalytics] = useState<Analytics | null>(null)
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null)
 
-  const loadFullInventory = async () => {
-    const response = await fetch('/devices')
-    if (!response.ok) throw new Error(`Device API returned ${response.status}`)
-    setFullInventory(await response.json() as Device[])
+  const loadAnalytics = async () => {
+    try {
+      setAnalytics(await fetchAnalytics())
+      setAnalyticsError(null)
+    } catch (requestError) {
+      setAnalyticsError(requestError instanceof Error ? requestError.message : 'Unable to load analytics')
+    }
   }
 
   useEffect(() => {
-    const loadInitialInventory = async () => {
-      try {
-        const response = await fetch('/devices')
-        if (!response.ok) throw new Error(`Device API returned ${response.status}`)
-        setFullInventory(await response.json() as Device[])
-      } catch (requestError) {
-        setError(requestError instanceof Error ? requestError.message : 'Unable to load devices')
-      }
-    }
-
-    void loadInitialInventory()
+    void fetchAnalytics().then(setAnalytics).catch((requestError: unknown) => {
+      setAnalyticsError(requestError instanceof Error ? requestError.message : 'Unable to load analytics')
+    })
   }, [])
 
   useEffect(() => {
@@ -78,9 +97,6 @@ function App() {
     const timer = window.setTimeout(() => void loadFilteredDevices(), 180)
     return () => window.clearTimeout(timer)
   }, [search, statusFilter, typeFilter])
-
-  const onlineCount = fullInventory.filter((device) => device.status === 'online').length
-  const offlineCount = fullInventory.filter((device) => device.status === 'offline').length
 
   const clearFilters = () => {
     setSearch('')
@@ -109,7 +125,7 @@ function App() {
       setSuccessMessage(`${registered.name} was registered successfully.`)
       setForm(emptyForm)
       setShowForm(false)
-      await Promise.all([loadFullInventory(), (async () => {
+      await Promise.all([loadAnalytics(), (async () => {
         const params = new URLSearchParams()
         if (search.trim()) params.set('search', search.trim())
         if (statusFilter) params.set('status', statusFilter)
@@ -137,9 +153,39 @@ function App() {
       {successMessage && <p className="success-message" role="status">{successMessage}</p>}
 
       <section className="summary-grid" aria-label="Device summary">
-        <article className="summary-card"><p>Total Devices</p><strong>{fullInventory.length}</strong></article>
-        <article className="summary-card online"><p>Online Devices</p><strong>{onlineCount}</strong></article>
-        <article className="summary-card offline"><p>Offline Devices</p><strong>{offlineCount}</strong></article>
+        <article className="summary-card"><p>Total Devices</p><strong>{analyticsError ? '—' : analytics?.total_devices ?? '...'}</strong></article>
+        <article className="summary-card online"><p>Online Devices</p><strong>{analyticsError ? '—' : analytics?.online_count ?? '...'}</strong></article>
+        <article className="summary-card offline"><p>Offline Devices</p><strong>{analyticsError ? '—' : analytics?.offline_count ?? '...'}</strong></article>
+      </section>
+
+      <section className="analytics" aria-label="Analytics">
+        {analyticsError && <p className="analytics-state error" role="alert">Unable to load analytics: {analyticsError}</p>}
+        {!analytics && !analyticsError && <p className="analytics-state" role="status">Loading analytics...</p>}
+        {analytics && !analyticsError && <div className="analytics-grid">
+          <section className="analytics-panel" aria-labelledby="device-analytics-heading">
+            <p className="eyebrow">Device breakdown</p><h2 id="device-analytics-heading">Device Analytics</h2>
+            {analytics.by_type.length === 0 && <p className="analytics-state">No devices yet.</p>}
+            {analytics.by_type.map((group) => {
+              const total = group.online + group.offline
+              return <div className="type-breakdown" key={group.device_type}>
+                <div className="type-heading"><strong>{group.device_type}</strong><strong>{total}</strong></div>
+                <div className="stacked-bar" aria-label={`${group.online} online, ${group.offline} offline`}>
+                  <span className="bar-online" style={{ width: `${total ? group.online / total * 100 : 0}%` }} />
+                  <span className="bar-offline" style={{ width: `${total ? group.offline / total * 100 : 0}%` }} />
+                </div>
+                <p className="bar-legend"><span>{group.online} online</span><span>{group.offline} offline</span></p>
+              </div>
+            })}
+          </section>
+          <section className="analytics-panel" aria-labelledby="alert-analytics-heading">
+            <p className="eyebrow">Alert activity</p><h2 id="alert-analytics-heading">Alert Analytics</h2>
+            <div className="alert-totals"><div><span>Total alerts</span><strong>{analytics.total_alerts}</strong></div><div><span>Devices with repeated alerts</span><strong>{analytics.repeated_alert_devices.length}</strong></div></div>
+            <h3>Repeated-alert devices</h3>
+            {analytics.repeated_alert_devices.length === 0 ? <p className="analytics-state">No repeated alerts.</p> : <div className="table-wrap"><table><thead><tr><th>Device ID</th><th>Device name</th><th>Alerts</th></tr></thead><tbody>{analytics.repeated_alert_devices.map((device) => <tr key={device.device_id}><td>{device.device_id}</td><td>{device.name}</td><td>{device.alert_count}</td></tr>)}</tbody></table></div>}
+            <h3>Latest alerts</h3>
+            {analytics.latest_alerts.length === 0 ? <p className="analytics-state">No alerts yet.</p> : <div className="latest-alerts">{analytics.latest_alerts.map((alert) => <article className="latest-alert" key={alert.alert_id}><div><strong>{alert.name}</strong><time dateTime={alert.timestamp}>{new Date(alert.timestamp.endsWith('Z') || /[+-]\d\d:\d\d$/.test(alert.timestamp) ? alert.timestamp : `${alert.timestamp}Z`).toLocaleString()}</time></div><p>{alert.message}</p><small>{alert.device_id}</small></article>)}</div>}
+          </section>
+        </div>}
       </section>
 
       <section className="inventory" aria-labelledby="inventory-heading">

@@ -85,6 +85,32 @@
   line-height: 1;
 }
 
+.analytics { margin-bottom: 20px; }
+.analytics-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 16px; }
+.analytics-panel { min-width: 0; padding: 20px; border: 1px solid #dde3ea; border-radius: 6px; background: #fff; }
+.analytics-panel h2 { margin: 4px 0 20px; font-size: 20px; }
+.analytics-panel h3 { margin: 22px 0 10px; font-size: 14px; }
+.type-breakdown { margin-bottom: 22px; }
+.type-heading { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; text-transform: capitalize; }
+.stacked-bar { display: flex; height: 10px; margin-top: 8px; overflow: hidden; border-radius: 5px; background: #edf1f4; }
+.bar-online { background: #28a66a; }
+.bar-offline { background: #d65f5f; }
+.bar-legend { display: flex; gap: 16px; margin: 8px 0 0; color: #65758a; font-size: 12px; }
+.bar-legend span:first-child::before, .bar-legend span:last-child::before { content: ''; display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 50%; background: #28a66a; }
+.bar-legend span:last-child::before { background: #d65f5f; }
+.alert-totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.alert-totals div { display: grid; gap: 8px; padding: 12px; background: #f7f9fb; }
+.alert-totals span { color: #65758a; font-size: 12px; }
+.alert-totals strong { font-size: 24px; }
+.analytics-state { color: #65758a; font-size: 14px; }
+.analytics-state.error { color: #a94f4f; }
+.latest-alerts { display: grid; gap: 8px; }
+.latest-alert { padding: 12px; border: 1px solid #e6ebf0; border-radius: 5px; overflow-wrap: anywhere; }
+.latest-alert div { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.latest-alert strong { font-size: 14px; }
+.latest-alert time, .latest-alert small { color: #718096; font-size: 12px; }
+.latest-alert p { margin: 8px 0; font-size: 13px; }
+
 .inventory {
   border: 1px solid #dde3ea;
   border-radius: 6px;
@@ -336,6 +362,7 @@ tbody tr:last-child td {
 }
 
 @media (max-width: 720px) {
+  .analytics-grid { grid-template-columns: 1fr; }
   .dashboard {
     width: min(100% - 24px, 1180px);
     padding-top: 20px;

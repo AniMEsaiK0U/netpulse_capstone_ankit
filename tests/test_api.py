@@ -60,6 +60,7 @@ def test_all_eight_endpoints_are_registered_and_summary_precedes_device_id(
         ("get", "/devices/{device_id}/probe"),
         ("patch", "/devices/{device_id}/status"),
         ("get", "/alerts"),
+        ("get", "/analytics/devices"),
         ("get", "/health"),
     }
 

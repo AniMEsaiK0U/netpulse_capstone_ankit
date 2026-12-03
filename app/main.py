@@ -11,6 +11,7 @@ from app.db.database import Base, engine
 from app.db import models as _orm_models
 from app.logging_config import configure_logging
 from app.repositories.contracts import DeviceRepository
+from app.routes.analytics import router as analytics_router
 from app.routes.devices import router as devices_router
 from app.dependencies import get_device_service
 from app.services.device_service import (
@@ -36,6 +37,7 @@ def create_app(repository: DeviceRepository | None = None) -> FastAPI:
             repository
         )
     app.include_router(devices_router)
+    app.include_router(analytics_router)
 
     @app.middleware("http")
     async def request_tracing_middleware(request: Request, call_next):
