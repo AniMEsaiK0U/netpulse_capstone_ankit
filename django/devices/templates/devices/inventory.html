@@ -1,0 +1,17 @@
+<section class="inventory" aria-labelledby="inventory-heading">
+  <div class="inventory-header"><div><h2 id="inventory-heading">Device inventory</h2><p>Devices across your network</p></div><span class="record-count">{{ devices|length }} shown</span></div>
+  <form class="filters" method="get">
+    <label class="search"><span>Search</span><input type="search" name="search" value="{{ search }}" placeholder="Name, ID, IP or location"></label>
+    <label><span>Device type</span><select name="device_type"><option value="">All types</option>{% for value, label in device_types %}<option value="{{ value }}" {% if selected_type == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <label><span>Status</span><select name="status"><option value="">All statuses</option>{% for value, label in statuses %}<option value="{{ value }}" {% if selected_status == value %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+    <button class="button secondary" type="submit">Apply filters</button>
+    <a class="clear-link" href="{{ request.path }}">Clear</a>
+  </form>
+  <div class="table-wrap"><table><thead><tr><th>Device</th><th>Type</th><th>IP address</th><th>Status</th><th>Location</th><th>Added</th></tr></thead><tbody>
+    {% for device in devices %}
+    <tr><td><strong>{{ device.device_name }}</strong><span class="device-id">{{ device.device_id }}</span></td><td>{{ device.device_type }}</td><td class="ip">{{ device.ip_address }}</td><td><span class="status {% if device.status == 'Online' %}is-online{% else %}is-offline{% endif %}">{{ device.status }}</span></td><td>{{ device.location }}</td><td>{{ device.created_at|date:'M j, Y' }}</td></tr>
+    {% empty %}
+    <tr><td colspan="6" class="empty">No devices match your filters.</td></tr>
+    {% endfor %}
+  </tbody></table></div>
+</section>
