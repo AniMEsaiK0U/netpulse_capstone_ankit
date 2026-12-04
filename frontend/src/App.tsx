@@ -1,5 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { ApiError, apiRequest } from './apiClient'
+import type { ApiRequestOptions } from './apiClient'
+import { AuthProvider } from './auth'
+import type { AuthUser } from './authContext'
+import { useAuth } from './useAuth'
+import LoginPage from './LoginPage'
 import './App.css'
 
 type DeviceStatus = 'online' | 'offline'
@@ -30,10 +36,8 @@ interface Analytics {
   latest_alerts: { alert_id: number; device_id: string; name: string; message: string; timestamp: string }[]
 }
 
-async function fetchAnalytics(): Promise<Analytics> {
-  const response = await fetch('/analytics/devices')
-  if (!response.ok) throw new Error(`Analytics API returned ${response.status}`)
-  return await response.json() as Analytics
+async function fetchAnalytics(token: string, signal?: AbortSignal): Promise<Analytics> {
+  return await apiRequest<Analytics>('/analytics/devices', { token, signal })
 }
 
 const emptyForm = {
@@ -45,6 +49,30 @@ const emptyForm = {
 }
 
 function App() {
+  return (
+    <AuthProvider>
+      <AuthenticatedApp />
+    </AuthProvider>
+  )
+}
+
+function AuthenticatedApp() {
+  const { token, user, logout } = useAuth()
+
+  if (!token || !user) return <LoginPage />
+  return <Dashboard key={user.username} token={token} user={user} onLogout={logout} />
+}
+
+function Dashboard({
+  token,
+  user,
+  onLogout,
+}: {
+  token: string
+  user: AuthUser
+  onLogout: () => void
+}) {
+  const activeRequests = useRef(new Set<AbortController>())
   const [devices, setDevices] = useState<Device[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -59,22 +87,52 @@ function App() {
   const [analytics, setAnalytics] = useState<Analytics | null>(null)
   const [analyticsError, setAnalyticsError] = useState<string | null>(null)
 
+  async function authenticatedRequest<T>(
+    path: string,
+    options: ApiRequestOptions = {},
+  ): Promise<T> {
+    const controller = new AbortController()
+    activeRequests.current.add(controller)
+    try {
+      return await apiRequest<T>(path, { ...options, signal: controller.signal })
+    } finally {
+      activeRequests.current.delete(controller)
+    }
+  }
+
+  useEffect(() => () => {
+    activeRequests.current.forEach((controller) => controller.abort())
+    activeRequests.current.clear()
+  }, [])
+
   const loadAnalytics = async () => {
     try {
-      setAnalytics(await fetchAnalytics())
+      setAnalytics(await authenticatedRequest<Analytics>('/analytics/devices', { token }))
       setAnalyticsError(null)
     } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 401) {
+        onLogout()
+        return
+      }
       setAnalyticsError(requestError instanceof Error ? requestError.message : 'Unable to load analytics')
     }
   }
 
   useEffect(() => {
-    void fetchAnalytics().then(setAnalytics).catch((requestError: unknown) => {
+    const controller = new AbortController()
+    void fetchAnalytics(token, controller.signal).then(setAnalytics).catch((requestError: unknown) => {
+      if (controller.signal.aborted) return
+      if (requestError instanceof ApiError && requestError.status === 401) {
+        onLogout()
+        return
+      }
       setAnalyticsError(requestError instanceof Error ? requestError.message : 'Unable to load analytics')
     })
-  }, [])
+    return () => controller.abort()
+  }, [token, onLogout])
 
   useEffect(() => {
+    const controller = new AbortController()
     const loadFilteredDevices = async () => {
       setLoading(true)
       setError(null)
@@ -84,19 +142,26 @@ function App() {
       if (typeFilter) params.set('device_type', typeFilter)
 
       try {
-        const response = await fetch(`/devices${params.size ? `?${params}` : ''}`)
-        if (!response.ok) throw new Error(`Device API returned ${response.status}`)
-        setDevices(await response.json() as Device[])
+        const path = `/devices${params.size ? `?${params}` : ''}`
+        setDevices(await apiRequest<Device[]>(path, { token, signal: controller.signal }))
       } catch (requestError) {
+        if (controller.signal.aborted) return
+        if (requestError instanceof ApiError && requestError.status === 401) {
+          onLogout()
+          return
+        }
         setError(requestError instanceof Error ? requestError.message : 'Unable to load devices')
       } finally {
-        setLoading(false)
+        if (!controller.signal.aborted) setLoading(false)
       }
     }
 
     const timer = window.setTimeout(() => void loadFilteredDevices(), 180)
-    return () => window.clearTimeout(timer)
-  }, [search, statusFilter, typeFilter])
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [search, statusFilter, typeFilter, token, onLogout])
 
   const clearFilters = () => {
     setSearch('')
@@ -110,18 +175,11 @@ function App() {
     setFormError(null)
 
     try {
-      const response = await fetch('/devices', {
+      const registered = await authenticatedRequest<Device>('/devices', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(form),
+        token,
       })
-
-      if (!response.ok) {
-        const body = await response.json().catch(() => null) as { detail?: string } | null
-        throw new Error(body?.detail || `Registration failed (${response.status})`)
-      }
-
-      const registered = await response.json() as Device
       setSuccessMessage(`${registered.name} was registered successfully.`)
       setForm(emptyForm)
       setShowForm(false)
@@ -130,13 +188,40 @@ function App() {
         if (search.trim()) params.set('search', search.trim())
         if (statusFilter) params.set('status', statusFilter)
         if (typeFilter) params.set('device_type', typeFilter)
-        const refreshed = await fetch(`/devices${params.size ? `?${params}` : ''}`)
-        if (refreshed.ok) setDevices(await refreshed.json() as Device[])
+        const path = `/devices${params.size ? `?${params}` : ''}`
+        setDevices(await authenticatedRequest<Device[]>(path, { token }))
       })()])
     } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 401) {
+        onLogout()
+        return
+      }
       setFormError(requestError instanceof Error ? requestError.message : 'Unable to register device')
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  const updateDeviceStatus = async (device: Device) => {
+    setError(null)
+    try {
+      const updated = await authenticatedRequest<Device>(
+        `/devices/${encodeURIComponent(device.device_id)}/status`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ status: device.status === 'online' ? 'offline' : 'online' }),
+          token,
+        },
+      )
+      setDevices((current) => current.map((item) => item.device_id === updated.device_id ? updated : item))
+      setSuccessMessage(`${updated.name} is now ${updated.status}.`)
+      await loadAnalytics()
+    } catch (requestError) {
+      if (requestError instanceof ApiError && requestError.status === 401) {
+        onLogout()
+        return
+      }
+      setError(requestError instanceof Error ? requestError.message : 'Unable to update device status')
     }
   }
 
@@ -147,7 +232,11 @@ function App() {
           <p className="eyebrow">Network operations</p>
           <h1>NetPulse</h1>
         </div>
-        <button className="primary-button" type="button" onClick={() => setShowForm(true)}>+ Add Device</button>
+        <div className="account-actions">
+          <div className="account-label"><strong>{user.username}</strong><span>{user.role}</span></div>
+          <button className="clear-button" type="button" onClick={onLogout}>Log out</button>
+          {user.role === 'admin' && <button className="primary-button" type="button" onClick={() => setShowForm(true)}>+ Add Device</button>}
+        </div>
       </header>
 
       {successMessage && <p className="success-message" role="status">{successMessage}</p>}
@@ -205,12 +294,12 @@ function App() {
         </div>
 
         {loading && <p className="state-message" role="status">Loading devices...</p>}
-        {error && <p className="state-message error" role="alert">Unable to load devices: {error}</p>}
+        {error && <p className="state-message error" role="alert">{error}</p>}
         {!loading && !error && devices.length === 0 && <p className="state-message">No devices match the selected filters.</p>}
 
         {!loading && !error && devices.length > 0 && (
-          <div className="table-wrap"><table><thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">IP address</th><th scope="col">Status</th></tr></thead><tbody>
-            {devices.map((device) => <tr key={device.device_id}><td><span className="device-id">{device.device_id}</span></td><td>{device.name}</td><td><span className="type-label">{device.device_type}</span></td><td>{device.ip_address}</td><td><span className={`status ${device.status}`}><span aria-hidden="true" />{device.status}</span></td></tr>)}
+          <div className="table-wrap"><table><thead><tr><th scope="col">ID</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">IP address</th><th scope="col">Status</th>{user.role === 'admin' && <th scope="col">Action</th>}</tr></thead><tbody>
+            {devices.map((device) => <tr key={device.device_id}><td><span className="device-id">{device.device_id}</span></td><td>{device.name}</td><td><span className="type-label">{device.device_type}</span></td><td>{device.ip_address}</td><td><span className={`status ${device.status}`}><span aria-hidden="true" />{device.status}</span></td>{user.role === 'admin' && <td><button className="row-action" type="button" onClick={() => void updateDeviceStatus(device)}>Set {device.status === 'online' ? 'offline' : 'online'}</button></td>}</tr>)}
           </tbody></table></div>
         )}
       </section>

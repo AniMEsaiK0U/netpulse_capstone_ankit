@@ -1,0 +1,3 @@
+Isolated Viewer login: HTTP 200
+Viewer device registration: HTTP 403
+Response: Insufficient permissions

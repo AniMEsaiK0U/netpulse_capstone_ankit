@@ -1,0 +1,5 @@
+First isolated seed: created=2, existing=0, total=2
+Second isolated seed: created=0, existing=2, total=2
+Users:
+admin: role=admin, active=True
+viewer: role=viewer, active=True

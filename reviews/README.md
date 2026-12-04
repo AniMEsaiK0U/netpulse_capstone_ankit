@@ -10,5 +10,6 @@ This directory contains the Hands-on review guides. Hands-on 8 uses an independe
 - [Hands-on 6](NetPulse_Hands-on_6_Review.md)
 - [Hands-on 7](NetPulse_Hands-on_7_Review.md)
 - [Hands-on 8](NetPulse_Hands-on_8_Review.md)
+- [Hands-on 9](NetPulse_Hands-on_9_Review.md)
 
 Proof screenshots are organized separately under [screenshots](../screenshots).

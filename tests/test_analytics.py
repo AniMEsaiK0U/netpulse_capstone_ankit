@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 from fastapi.testclient import TestClient
 
+from app.auth import get_current_user
 from app.db.database import Base, get_session
 from app.db.models import AlertRow, DeviceRow
 from app.main import create_app
@@ -46,6 +47,9 @@ def test_analytics_endpoint_uses_isolated_session() -> None:
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
     app = create_app()
+    app.dependency_overrides[get_current_user] = lambda: type(
+        "TestAdmin", (), {"username": "test-admin", "role": "admin", "is_active": True}
+    )()
     def override_session():
         with Session(engine) as session:
             yield session

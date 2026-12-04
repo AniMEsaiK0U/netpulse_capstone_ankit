@@ -3,7 +3,9 @@ from typing import Annotated
 import structlog
 from fastapi import APIRouter, Depends, Query, status
 
+from app.auth import get_current_user, require_admin
 from app.dependencies import get_device_service
+from app.db.models import UserRow
 from app.models import (
     AlertResponse,
     DeviceCreate,
@@ -18,7 +20,7 @@ from app.services.device_service import DeviceService
 from app.services.probe import simulate_device_probe
 
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 @router.post(
@@ -30,6 +32,7 @@ router = APIRouter()
 def register_device(
     device: DeviceCreate,
     service: Annotated[DeviceService, Depends(get_device_service)],
+    _admin: Annotated[UserRow, Depends(require_admin)],
 ) -> DeviceResponse:
     structlog.get_logger(__name__).info(
         "device_registration_requested", device_id=device.device_id
@@ -97,6 +100,7 @@ def update_device_status(
     device_id: str,
     update: StatusUpdate,
     service: Annotated[DeviceService, Depends(get_device_service)],
+    _admin: Annotated[UserRow, Depends(require_admin)],
 ) -> DeviceResponse:
     return service.update_status(device_id, update.status)
 

@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import Engine, create_engine, select
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.auth import get_current_user
 from app.db.database import Base, get_session
 from app.db.models import AlertRow
 from app.main import create_app
@@ -40,6 +41,9 @@ def client(tmp_path: Path) -> Iterator[tuple[TestClient, Engine, io.StringIO]]:
             session.close()
 
     app = create_app()
+    app.dependency_overrides[get_current_user] = lambda: type(
+        "TestAdmin", (), {"username": "test-admin", "role": "admin", "is_active": True}
+    )()
     app.dependency_overrides[get_session] = override_get_session
     try:
         with TestClient(app, raise_server_exceptions=False) as test_client:
@@ -195,6 +199,20 @@ def test_sensitive_fields_are_redacted_in_rendered_json(
     assert "DEMO-DO-NOT-USE" not in output
 
 
+def test_login_password_is_not_written_to_request_logs(
+    client: tuple[TestClient, Engine, io.StringIO]
+) -> None:
+    test_client, _, log_output = client
+    password = "NEVER-LOG-THIS-PASSWORD"
+
+    response = test_client.post(
+        "/auth/login", json={"username": "missing", "password": password}
+    )
+
+    assert response.status_code == 401
+    assert password not in log_output.getvalue()
+
+
 def test_unexpected_error_is_logged_and_response_keeps_request_id(
     client: tuple[TestClient, Engine, io.StringIO],
     monkeypatch: pytest.MonkeyPatch,
@@ -214,6 +232,8 @@ def test_unexpected_error_is_logged_and_response_keeps_request_id(
     assert response.status_code == 500
     assert response.text == "Internal Server Error"
     assert response.headers["X-Request-ID"] == "lab-trace-error"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+    assert response.headers["X-Frame-Options"] == "DENY"
     logs = read_json_logs(log_output.getvalue())
     request_logs = [
         event for event in logs if event.get("request_id") == "lab-trace-error"

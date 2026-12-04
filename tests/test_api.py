@@ -8,8 +8,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import ValidationError
 
+from app.auth import get_current_user
+from app.db.models import UserRow
 from app.main import create_app
 from app.models import DeviceCreate
+from app.schemas import LoginRequest, TokenResponse, UserResponse
 from app.repositories.device_repository import InMemoryDeviceRepository
 from app.routes.devices import router as devices_router
 from app.services.device_service import (
@@ -20,7 +23,14 @@ from app.services.device_service import (
 
 @pytest.fixture
 def app() -> FastAPI:
-    return create_app(InMemoryDeviceRepository())
+    application = create_app(InMemoryDeviceRepository())
+    application.dependency_overrides[get_current_user] = lambda: UserRow(
+        username="test-admin",
+        hashed_password="unused-test-hash",
+        role="admin",
+        is_active=True,
+    )
+    return application
 
 
 def make_request(app: FastAPI) -> Request:
@@ -61,6 +71,8 @@ def test_all_eight_endpoints_are_registered_and_summary_precedes_device_id(
         ("patch", "/devices/{device_id}/status"),
         ("get", "/alerts"),
         ("get", "/analytics/devices"),
+        ("post", "/auth/login"),
+        ("get", "/auth/me"),
         ("get", "/health"),
     }
 
@@ -123,6 +135,28 @@ def test_device_model_rejects_invalid_request_values() -> None:
     ):
         with pytest.raises(ValidationError):
             DeviceCreate(**{**device, field: value})
+
+
+def test_auth_schemas_do_not_expose_password_hashes() -> None:
+    login = LoginRequest(username="operator", password="plain-password")
+    user_data = {
+        "username": "operator",
+        "role": "viewer",
+        "is_active": True,
+        "created_at": "2026-12-04T00:00:00Z",
+    }
+    user = UserResponse(**user_data)
+    token = TokenResponse(access_token="example-token")
+
+    assert "plain-password" not in repr(login)
+    assert "hashed_password" not in UserResponse.model_fields
+    assert "hashed_password" not in user.model_dump_json()
+    assert token.model_dump() == {
+        "access_token": "example-token",
+        "token_type": "bearer",
+    }
+    with pytest.raises(ValidationError):
+        UserResponse(**{**user_data, "hashed_password": "stored-hash"})
 
 
 def test_list_devices_filters_searches_sorts_and_paginates(app: FastAPI) -> None:

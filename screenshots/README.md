@@ -8,5 +8,6 @@ Proof artifacts are grouped by Hands-on:
 - [Hands-on 6](hands-on-6)
 - [Hands-on 7](hands-on-7)
 - [Hands-on 8](hands-on-8)
+- [Hands-on 9](hands-on-9)
 
 Each directory contains only evidence for the corresponding hands-on, plus a README or terminal output when available.
